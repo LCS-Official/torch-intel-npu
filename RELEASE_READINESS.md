@@ -7,7 +7,7 @@
 - 审查累计分支与v0.2.0的差异，纳入独立分类损失修复和全部研究分支；保留提交历史。
 - 核对四个生产Python模块与已测开发源码一致；C/C++、原生构建脚本、requirements及SHAVE内核没有变化。
 - 230份NPU4000 fixture与v0.2.0相同；原FP16/W8的六份默认图指纹不变。
-- 从累计公开checkout导入后端，复用有哈希／Torch版本保护的匹配宿主组件；不把这次验收描述为重新源码构建或另一台机器验证。
+- 在参考机上从累计公开 checkout 导入后端，复用通过哈希和 Torch 版本检查的宿主组件。
 
 环境仍为Windows x64／Core Ultra 7 258V／NPU8086:643e／驱动32.0.100.5540／编译器8.3，Python3.12、Torch2.14.1+cpu、NumPy2.5.3。没有新依赖、模型下载或环境复制。
 
@@ -23,13 +23,13 @@
 | FP16/W8/INT4/NF4单层 | 各forward／prefill／decode，12项局部数值检查、44次NPU调用通过 |
 | 本轮NPU合计 | 7个进程、24,900次调用，全部通过并健康关闭 |
 
-四种格式每个进程结束均检查context_failed=False和缓存／buffer归零；冒烟确认未导入OpenVINO。没有重新运行所有历史算子、14GiB训练、长时间压力、另一台硬件或低位整网校准；本轮不能替代这些认证。
+四种格式每个进程结束均检查context_failed=False和缓存／buffer归零；冒烟确认未导入OpenVINO。历史算子全量回归、14 GiB 训练、长时压力、其他硬件和低位整网校准未纳入本轮。
 
 ## 整网质量与升级
 
-完整30层结果沿用[S60明确协议](npunlock-probe/research/results/smollm-lowbit-coverage/REPORT.md)：257个EOS边界内位置，FP16 257/257，普通RTN W8 96/257，INT4/NF4均0/257。局部执行通过与原模型质量通过分开；没有新默认、宽松门槛或低位质量修复声明。
+完整 30 层质量结果沿用 [S60 的评测协议](npunlock-probe/research/results/smollm-lowbit-coverage/REPORT.md)。在 257 个 EOS 边界内位置上，FP16 通过 257 个，普通 RTN W8 通过 96 个，INT4 和 NF4 均通过 0 个。
 
-NF4完整栈热路径验收显式使用1GiB图预算，生产默认仍512MiB。四位源常量压缩不等于进程／设备内存缩小或性能提升。当前仅承诺已测冻结SmolLM2入口；CUDA运行时、通用低位Tensor／训练、任意模型迁移、长上下文、稳定异步／分布式及GPU＋NPU协同仍有边界。
+NF4 完整栈热路径使用 1 GiB 图缓存预算，默认预算为 512 MiB。四位打包减少源常量的字节数，编译器可能展开这些常量。相关模型和运行时支持范围见[兼容性矩阵](COMPATIBILITY.md)。
 
 从v0.2.0升级时同步完整源码并重启Python，匹配的宿主DLL/PYD和内核可复用；首次安装或v0.1.0升级仍按[安装说明](INSTALL.md)构建。此前tag与分支不改写。
 

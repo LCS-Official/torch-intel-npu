@@ -1,48 +1,12 @@
 # Windows NPU4000 源码安装
 
-v0.3.0-alpha.1 Experimental Preview：从v0.2.0升级时同步完整源码并重启Python，已匹配的v0.2.0宿主DLL/PYD和SHAVE内核可复用，依赖不变；从v0.1.0升级或首次安装仍按下文build_npu.ps1构建。不要混用不同源码／Torch版本的宿主组件。以下Sxx保留阶段性记录，完整范围见本版发布说明及兼容性矩阵。
+## 选择安装或升级方式
 
-v0.2.0之后的S46开发更新仅需同步torch_intel_npu.py和torch_npu_autograd.py并重启Python，现有v0.2宿主组件和SHAVE内核可继续使用，不新增依赖或原生接口。分类损失布局复制后的原始Tensor版本检查范围及复现见[S46报告](npunlock-probe/research/results/loss-source-versions/REPORT.md)。已发布v0.2.0 tag保持原内容。
-
-本地S45需同步torch_intel_npu.py、torch_npu_smollm.py和torch_npu_graph_cache.py后重启Python。最终改动只涉及Python缓存管理，无新增依赖或原生接口，不要求重建ELF/DLL/PYD；诊断用原生修改已撤回。默认预算仍512MiB，必要时可在下一次调用前用torch.intel_npu.set_graph_cache_budget(768*1024**2)增大，不能缩至已缓存字节数以下或在分组计划构建中修改。[缓存回避措施、代价及剩余根因](npunlock-probe/research/results/smollm-cache-lifetime/REPORT.md)与[低位质量诊断](npunlock-probe/research/results/w8-guarded-quality/REPORT.md)分别列明；不需要开启磁盘缓存才能使用图族保护。
-
-本地S44的可选W8残差修正需同步新增torch_npu_lowbit_correction.py和更新的torch_npu_smollm.py，再重启Python；不需要新增依赖或重建ELF/DLL/PYD。校准需已有可选模型依赖与本地SmolLM2 checkpoint，因子必须配合同次准备的W8权重，默认不启用。用法、完整复现、质量边界与FP16控制组缓存预算见[S44报告](npunlock-probe/research/results/w8-lowrank-quality/REPORT.md)。
-
-本地S42需同步torch_npu_flash_attention.py、torch_npu_nested.py及相关派发实现、resident_flash_attention.c、两枚flash ELF/汇编和更新的manifest，然后重启Python。已有S38–S41 DLL/PYD无需重建，核心依赖不增加。使用现有Movi工具链可运行npunlock-probe/research/build_flash_attention_kernels.py；默认source build使用核验后的ELF。显式SDPA选择、Nested推理范围、复现及性能限制见[S42报告](npunlock-probe/research/results/flash-nested/REPORT.md)。
-
-本地S43继续更新flash Python实现、resident_flash_attention.c、两枚flash ELF/汇编及manifest，加入SHAVE热路径和自动分块；仍不需要新依赖或DLL/PYD重建。应作为同一组文件同步并重启Python，避免使用已缓存的旧图。预热性能与容量规则见[S43报告](npunlock-probe/research/results/flash-optimization/REPORT.md)。
-
-本地S41扩展Attention/HF模型迁移，只需同步Python实现（包括新增torch_npu_sequence.py）后重启Python；已有S38–S40原生组件无需重建。HF复现使用现有可选requirements-models.txt，核心依赖不增加。共享参数转换步骤、两类小模型配置与完整命令见[S41报告](npunlock-probe/research/results/attention-migration/REPORT.md)。
-
-本地S40新增标准`torch.amp.GradScaler("intel_npu")`构造适配，保留旧专用入口；已有S38/S39环境同步Python源码并重启Python即可，无需改PyTorch安装、增加依赖或重建原生组件。FP32主参数及显式foreach=False/fused=False等范围见[S40报告](npunlock-probe/research/results/amp-standard/REPORT.md)。
-
-本地S39为Python层Attention边界与随机接口更新：已有S38环境同步Python源码后重新启动Python即可，无新pip依赖或DLL/PYD/ELF构建。旧环境仍须满足下述S38组件要求。用法、范围及复现见[S39报告](npunlock-probe/research/results/attention-rng-boundaries/REPORT.md)。
-
-本地S38按实际字节大小扩容存储，并新增密集MaxPool内核。已有环境需执行`./build_torch_npu_device.ps1`重建Torch PYD，重新启动Python会话，并同步Python实现、新pool C/ELF/汇编、更新的selection-u32和manifest。session DLL与原62枚内核不变，无新增pip运行依赖。源码附带核验ELF；开发工作区重建内核可执行build_selection_kernels.py与build_pool_dense_kernel.py。容量和真机证据见[S38报告](npunlock-probe/research/results/storage-shape/REPORT.md)。
-
-本地S37新增5,740字节的selection-backward-u32 ELF以解除旧2²⁴单平面元数据限制。更新时需同步Python派发、resident_selection.c、新ELF/汇编及resident manifest；原62枚ELF及S32 DLL/PYD无须重建，没有新增pip依赖。开发工作区如需重建，可用现有Movi工具链执行npunlock-probe/research/build_selection_kernels.py；源码发布自带经指纹校验的ELF。验收范围见[S37报告](npunlock-probe/research/results/selection-capacity/REPORT.md)。
-
-本地S36扩展普通MaxPool/极值容量、规则平面反向及页对齐窗口读取，只修改Python实现与检查；已有S32原生组件和62枚ELF无需重建或新增依赖。真机范围和复现见[S36报告](npunlock-probe/research/results/pool-capacity/REPORT.md)。
-
-本地S35优化普通Conv2d窗口工作区和逐块结果组装，增加5项离线检查及真机对照；已有S32原生组件和62枚ELF无需重建或新增依赖。基线、实际内存收益及复现见[S35报告](npunlock-probe/research/results/conv-capacity/REPORT.md)。
-
-本地S34新增Embedding列分块与排序/topk总量边界扩展，仅修改Python宿主和检查；已有S32原生组件和62枚ELF无需重建或新增依赖。具体实测、剩余边界及复现命令见[S34报告](npunlock-probe/research/results/index-capacity/REPORT.md)。
-
-本地S33只修改Python图生命周期和检查：提供工厂的冻结图可重建、字节预算512MiB、超预算可重建图临时执行。已有S32 DLL/PYD及原62枚ELF时无需重建或安装新依赖；从更早版本升级仍按下方S32步骤重建。范围见[S33报告](npunlock-probe/research/results/frozen-capacity/REPORT.md)。
-
-本地S32把单allocation扩到1GiB，并加入普通算子图LRU。更新时依次运行`build_npu_session.ps1`、`build_torch_npu_device.ps1`；两者已在本机重建。无新pip依赖或SHAVE ELF。FP16/BF16逻辑Tensor最多512MiB，冻结自定义图仍pinned，范围见[S32报告](npunlock-probe/research/results/graph-capacity/REPORT.md)。下文S30的512MiB属于历史版本。
-
-本地S31仅修改Python分块、容量检查、autograd和测试，复用S30的session DLL/PYD及原62枚ELF，无需额外构建或依赖；损失与专用工作区范围见[报告](npunlock-probe/research/results/operator-capacity/REPORT.md)。从更早版本更新仍须按下方S30说明重建宿主组件。
-
-本地S30新增带范围校验的native绑定并把单allocation扩至512MiB。升级本地代码时须依次运行`build_npu_session.ps1`和`build_torch_npu_device.ps1`，保证DLL/PYD与Python源码一致；不新增pip依赖或SHAVE ELF。容量和训练实测见[S30报告](npunlock-probe/research/results/memory-scale/REPORT.md)。总训练占用由模型参数、梯度、优化器及工作区决定，512MiB是单次分配上限。
-
-本地S29损失函数扩展复用已有62枚resident ELF和S26宿主组件；无需新增pip依赖、重建SHAVE或DLL/PYD，验收入口与契约见[S29报告](npunlock-probe/research/results/loss-extended/REPORT.md)。
-
-本地S28的SDPA/GQA扩展只修改Python派发与autograd，复用S27的62枚resident ELF；已有S26/S27宿主组件时无需重建DLL/PYD或安装依赖，见[S28验收](npunlock-probe/research/results/sdpa-extended/REPORT.md)。
-
-本地S27提供62个已校验resident ELF，新增滚动补偿累加的`stream-sum-f32`；配套二进制可直接使用，不新增pip依赖，也无需再次重建S26的session DLL/PYD。修改新SHAVE C源码时，需要MoviTools并运行`npunlock-probe/research/build_stream_sum_kernel.py`；完整`build_resident_kernels.py`也已包含此步骤，见[S27验收](npunlock-probe/research/results/matmul-workspace/REPORT.md)。S25内核源码修改时仍用`npunlock-probe/research/build_compat_kernels.py`重建。
-
-从S25或更早checkout升级时，S26的256MiB/rank64存储变更仍要求依次运行`build_npu_session.ps1`、`build_torch_npu_device.ps1`；从零构建使用下文`build_npu.ps1`，详见[S26验收](npunlock-probe/research/results/capacity-model/REPORT.md)。
+| 当前环境 | 操作 |
+|---|---|
+| 首次安装 | [创建 Python 环境](#安装-python-依赖)，[从源码构建](#从源码构建)，再[运行安装检查](#运行安装检查和自己的脚本)。 |
+| 从 v0.1.0 升级 | 按本版依赖清单准备环境，然后重新构建宿主组件并运行安装检查。 |
+| 从 v0.2.0 升级 | 同步 v0.3.0-alpha.1 完整源码并重启 Python。宿主 DLL、PYD 和 SHAVE 内核与本版源码及 Torch 版本匹配时可复用。 |
 
 已验证平台：Windows x64、Core Ultra 7 258V / Intel NPU `8086:643e`、驱动 `32.0.100.5540`、图编译器 `8.3`。
 选用算子/模型前请核对 [COMPATIBILITY.md](COMPATIBILITY.md) 中的参数、梯度和布局限制。
@@ -383,3 +347,50 @@ foreach ($precision in @('float32','float16')) {
 ```
 
 新增两个源码SHAVE内核与动态读取内核随ELF/汇编/manifest提供；仅改内核源码时需已有MoviTools及`build_sort_kernel.py`、`build_selection_kernels.py`、`build_order_stats_kernel.py`、`build_grid_kernel.py`。完整`build_resident_kernels.py`已包含这些步骤。动态grid/indices/q留在NPU，仅回读4字节校验标志。FP16抗锯齿、3D均值池化和grid_sample因本机CPU无原生Half实现，以相同Half数据的FP32计算再转Half作为独立参考。容量、数值边界和完整范围见[S24报告](npunlock-probe/research/results/vision-sort-extended/REPORT.md)。
+
+<details>
+<summary>历史开发版本的组件升级记录（S26–S46）</summary>
+
+v0.2.0之后的S46开发更新仅需同步torch_intel_npu.py和torch_npu_autograd.py并重启Python，现有v0.2宿主组件和SHAVE内核可继续使用，不新增依赖或原生接口。分类损失布局复制后的原始Tensor版本检查范围及复现见[S46报告](npunlock-probe/research/results/loss-source-versions/REPORT.md)。已发布v0.2.0 tag保持原内容。
+
+本地S45需同步torch_intel_npu.py、torch_npu_smollm.py和torch_npu_graph_cache.py后重启Python。最终改动只涉及Python缓存管理，无新增依赖或原生接口，不要求重建ELF/DLL/PYD；诊断用原生修改已撤回。默认预算仍512MiB，必要时可在下一次调用前用torch.intel_npu.set_graph_cache_budget(768*1024**2)增大，不能缩至已缓存字节数以下或在分组计划构建中修改。[缓存回避措施、代价及剩余根因](npunlock-probe/research/results/smollm-cache-lifetime/REPORT.md)与[低位质量诊断](npunlock-probe/research/results/w8-guarded-quality/REPORT.md)分别列明；不需要开启磁盘缓存才能使用图族保护。
+
+本地S44的可选W8残差修正需同步新增torch_npu_lowbit_correction.py和更新的torch_npu_smollm.py，再重启Python；不需要新增依赖或重建ELF/DLL/PYD。校准需已有可选模型依赖与本地SmolLM2 checkpoint，因子必须配合同次准备的W8权重，默认不启用。用法、完整复现、质量边界与FP16控制组缓存预算见[S44报告](npunlock-probe/research/results/w8-lowrank-quality/REPORT.md)。
+
+本地S42需同步torch_npu_flash_attention.py、torch_npu_nested.py及相关派发实现、resident_flash_attention.c、两枚flash ELF/汇编和更新的manifest，然后重启Python。已有S38–S41 DLL/PYD无需重建，核心依赖不增加。使用现有Movi工具链可运行npunlock-probe/research/build_flash_attention_kernels.py；默认source build使用核验后的ELF。显式SDPA选择、Nested推理范围、复现及性能限制见[S42报告](npunlock-probe/research/results/flash-nested/REPORT.md)。
+
+本地S43继续更新flash Python实现、resident_flash_attention.c、两枚flash ELF/汇编及manifest，加入SHAVE热路径和自动分块；仍不需要新依赖或DLL/PYD重建。应作为同一组文件同步并重启Python，避免使用已缓存的旧图。预热性能与容量规则见[S43报告](npunlock-probe/research/results/flash-optimization/REPORT.md)。
+
+本地S41扩展Attention/HF模型迁移，只需同步Python实现（包括新增torch_npu_sequence.py）后重启Python；已有S38–S40原生组件无需重建。HF复现使用现有可选requirements-models.txt，核心依赖不增加。共享参数转换步骤、两类小模型配置与完整命令见[S41报告](npunlock-probe/research/results/attention-migration/REPORT.md)。
+
+本地S40新增标准`torch.amp.GradScaler("intel_npu")`构造适配，保留旧专用入口；已有S38/S39环境同步Python源码并重启Python即可，无需改PyTorch安装、增加依赖或重建原生组件。FP32主参数及显式foreach=False/fused=False等范围见[S40报告](npunlock-probe/research/results/amp-standard/REPORT.md)。
+
+本地S39为Python层Attention边界与随机接口更新：已有S38环境同步Python源码后重新启动Python即可，无新pip依赖或DLL/PYD/ELF构建。旧环境仍须满足下述S38组件要求。用法、范围及复现见[S39报告](npunlock-probe/research/results/attention-rng-boundaries/REPORT.md)。
+
+本地S38按实际字节大小扩容存储，并新增密集MaxPool内核。已有环境需执行`./build_torch_npu_device.ps1`重建Torch PYD，重新启动Python会话，并同步Python实现、新pool C/ELF/汇编、更新的selection-u32和manifest。session DLL与原62枚内核不变，无新增pip运行依赖。源码附带核验ELF；开发工作区重建内核可执行build_selection_kernels.py与build_pool_dense_kernel.py。容量和真机证据见[S38报告](npunlock-probe/research/results/storage-shape/REPORT.md)。
+
+本地S37新增5,740字节的selection-backward-u32 ELF以解除旧2²⁴单平面元数据限制。更新时需同步Python派发、resident_selection.c、新ELF/汇编及resident manifest；原62枚ELF及S32 DLL/PYD无须重建，没有新增pip依赖。开发工作区如需重建，可用现有Movi工具链执行npunlock-probe/research/build_selection_kernels.py；源码发布自带经指纹校验的ELF。验收范围见[S37报告](npunlock-probe/research/results/selection-capacity/REPORT.md)。
+
+本地S36扩展普通MaxPool/极值容量、规则平面反向及页对齐窗口读取，只修改Python实现与检查；已有S32原生组件和62枚ELF无需重建或新增依赖。真机范围和复现见[S36报告](npunlock-probe/research/results/pool-capacity/REPORT.md)。
+
+本地S35优化普通Conv2d窗口工作区和逐块结果组装，增加5项离线检查及真机对照；已有S32原生组件和62枚ELF无需重建或新增依赖。基线、实际内存收益及复现见[S35报告](npunlock-probe/research/results/conv-capacity/REPORT.md)。
+
+本地S34新增Embedding列分块与排序/topk总量边界扩展，仅修改Python宿主和检查；已有S32原生组件和62枚ELF无需重建或新增依赖。具体实测、剩余边界及复现命令见[S34报告](npunlock-probe/research/results/index-capacity/REPORT.md)。
+
+本地S33只修改Python图生命周期和检查：提供工厂的冻结图可重建、字节预算512MiB、超预算可重建图临时执行。已有S32 DLL/PYD及原62枚ELF时无需重建或安装新依赖；从更早版本升级仍按下方S32步骤重建。范围见[S33报告](npunlock-probe/research/results/frozen-capacity/REPORT.md)。
+
+本地S32把单allocation扩到1GiB，并加入普通算子图LRU。更新时依次运行`build_npu_session.ps1`、`build_torch_npu_device.ps1`；两者已在本机重建。无新pip依赖或SHAVE ELF。FP16/BF16逻辑Tensor最多512MiB，冻结自定义图仍pinned，范围见[S32报告](npunlock-probe/research/results/graph-capacity/REPORT.md)。下文S30的512MiB属于历史版本。
+
+本地S31仅修改Python分块、容量检查、autograd和测试，复用S30的session DLL/PYD及原62枚ELF，无需额外构建或依赖；损失与专用工作区范围见[报告](npunlock-probe/research/results/operator-capacity/REPORT.md)。从更早版本更新仍须按下方S30说明重建宿主组件。
+
+本地S30新增带范围校验的native绑定并把单allocation扩至512MiB。升级本地代码时须依次运行`build_npu_session.ps1`和`build_torch_npu_device.ps1`，保证DLL/PYD与Python源码一致；不新增pip依赖或SHAVE ELF。容量和训练实测见[S30报告](npunlock-probe/research/results/memory-scale/REPORT.md)。总训练占用由模型参数、梯度、优化器及工作区决定，512MiB是单次分配上限。
+
+本地S29损失函数扩展复用已有62枚resident ELF和S26宿主组件；无需新增pip依赖、重建SHAVE或DLL/PYD，验收入口与契约见[S29报告](npunlock-probe/research/results/loss-extended/REPORT.md)。
+
+本地S28的SDPA/GQA扩展只修改Python派发与autograd，复用S27的62枚resident ELF；已有S26/S27宿主组件时无需重建DLL/PYD或安装依赖，见[S28验收](npunlock-probe/research/results/sdpa-extended/REPORT.md)。
+
+本地S27提供62个已校验resident ELF，新增滚动补偿累加的`stream-sum-f32`；配套二进制可直接使用，不新增pip依赖，也无需再次重建S26的session DLL/PYD。修改新SHAVE C源码时，需要MoviTools并运行`npunlock-probe/research/build_stream_sum_kernel.py`；完整`build_resident_kernels.py`也已包含此步骤，见[S27验收](npunlock-probe/research/results/matmul-workspace/REPORT.md)。S25内核源码修改时仍用`npunlock-probe/research/build_compat_kernels.py`重建。
+
+从S25或更早checkout升级时，S26的256MiB/rank64存储变更仍要求依次运行`build_npu_session.ps1`、`build_torch_npu_device.ps1`；从零构建使用下文`build_npu.ps1`，详见[S26验收](npunlock-probe/research/results/capacity-model/REPORT.md)。
+
+</details>

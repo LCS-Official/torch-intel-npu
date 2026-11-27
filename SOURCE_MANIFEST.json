@@ -34,13 +34,13 @@
     },
     {
       "path": "COMPATIBILITY.md",
-      "bytes": 131101,
-      "sha256": "135e0a883ffa5470b7f20cebbd0bb25be936647ccd0703bfc7982e19a2b40833"
+      "bytes": 130912,
+      "sha256": "11aa933c5fbfa92b75478b873c2f30f34e62dd571991dcc4bb698a666ffdc579"
     },
     {
       "path": "CONTRIBUTING.md",
-      "bytes": 3651,
-      "sha256": "86a554e060599554f2909e48efed10a33c7bf7350a783fc3ea91eab1f0bd4da3"
+      "bytes": 3512,
+      "sha256": "359d98dd218a096896ae80a1ad7271dd2bdea2d9f45cf83757025e0956e7aa08"
     },
     {
       "path": "GITHUB_PUBLISH_REPORT.md",
@@ -49,8 +49,8 @@
     },
     {
       "path": "INSTALL.md",
-      "bytes": 29542,
-      "sha256": "a2ceab626c8ac2070946643e5d0c4781aac391a81a52676c6023b32d605e5987"
+      "bytes": 29795,
+      "sha256": "c3c9790294872cd171b6ba6d471b0f014e594f80d529bdc9d0db73c5146c1bfe"
     },
     {
       "path": "INSTALLATION_REPORT.md",
@@ -119,13 +119,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 69180,
-      "sha256": "c6ee5e4303f319924cefc9fa74064f215480c0cbe2c4a9a6baf5dafb910b8f59"
+      "bytes": 66099,
+      "sha256": "587e272d5acf3fe830a13d085cc8a66e3f97ad6193c52ed901c48f331fc11d9b"
     },
     {
       "path": "README.zh-CN.md",
-      "bytes": 56646,
-      "sha256": "1bb788730574fed55a59a638a23d7008f6dedb297a79fe6aee2f875174293ef2"
+      "bytes": 54516,
+      "sha256": "70e7cd4e2d5052fba39d91987b36742a7c87d98af75c9e6c7aeed5b6cc8478c1"
     },
     {
       "path": "REFERENCES.md",
@@ -134,13 +134,13 @@
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 5781,
-      "sha256": "ada7afe9ad47bc9c7460a2833d024fd313e14bd160344554fefc2ca5db5119b1"
+      "bytes": 5559,
+      "sha256": "ed2ff4d744e1153862a2884eb70bee736c6a77c7065a88cd5aef2df7d998aef2"
     },
     {
       "path": "RELEASE_READINESS.md",
-      "bytes": 3967,
-      "sha256": "f8b60d4d322c3ac78a89a9d5d5eac7d653f58075599fcce7aaf3f99b15e93b32"
+      "bytes": 3714,
+      "sha256": "cdc1fe3b30156506ad30a4ba7bd9a406605142a921814fa193cf9b70b193897e"
     },
     {
       "path": "SOURCE_RELEASE_REPORT.md",
