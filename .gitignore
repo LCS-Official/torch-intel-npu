@@ -38,3 +38,7 @@ npunlock-probe/research/results/*/*
 !npunlock-probe/research/results/*/REPORT.md
 npunlock-probe/research/sources/*
 !npunlock-probe/research/sources/manifest.json
+
+# Local compiled device graphs may contain private weights.
+*.dpu
+.resident-cache/

@@ -59,3 +59,41 @@ Agreement compares to the CPU reference over 3,060 single-case positions and 128
 SwiGLU also exposes experimental U8 and W8A8 paths. Keep FP16 for quality. An earlier U8-only FFN offload test agreed with CPU at just 73.4% of single-case positions. The attention adapter assumes the tested Llama implementation calls bias-free Q, K and V on the same hidden tensor. Other architectures and KV generation remain unverified.
 
 A second single-case run measured 268.27 / 171.68 / 163.86 / 157.84 ms in table order with unchanged agreement. The relative ranking of QKV and QKV plus output varied across runs.
+
+## Resident 256-token decoder and optional disk cache
+
+For SmolLM2-135M-Instruct, ResidentDecoder keeps hidden states on the NPU across all 30 FP16 decoder layers. Each layer runs one graph. Input must be one unpadded sequence of 256 tokens starting at position zero. Embedding, final normalization and the language head run on CPU. This path does not support training, custom masks, KV caching or incremental generation.
+
+~~~python
+import torch
+from transformers import AutoModelForCausalLM
+from torch_npu_resident import ResidentDecoder
+
+path = "models/SmolLM2-135M-Instruct"
+model = AutoModelForCausalLM.from_pretrained(path, local_files_only=True, dtype=torch.float32).eval()
+decoder = ResidentDecoder(path)
+ids = torch.arange(256)[None] + 1000
+with torch.no_grad():
+    hidden = decoder(model.model.embed_tokens(ids))
+    logits = model.lm_head(model.model.norm(hidden))
+~~~
+
+Two warm comparisons using the twelve excerpts described above gave these median full-logit forward times on the 258V.
+
+| Path | Run 1 ms | Run 2 ms | Top-1 agreement | Uploads / downloads / calls |
+|---|---:|---:|---:|---:|
+| CPU FP32 | 280.91 | 317.95 | 100% | 0 / 0 / 0 |
+| FP16 projections and SwiGLU | 171.62 | 199.24 | 99.84% | 90 / 90 / 90 |
+| Resident FP16 | 71.24 | 77.57 | 99.67% | 1 / 1 / 30 |
+
+Run these commands after installing the optional model dependencies. Use a private, trusted cache directory. The files contain weights and executable device graphs. Checksums detect corruption but do not authenticate files. Caching is off by default. The single-writer budget is 256 MiB per directory, with no automatic eviction. The resident test uses about 254 MiB. Use separate directories for different workloads.
+
+~~~powershell
+.\run_torch_npu.ps1 -Script .\resident_eval.py -ScriptArguments '--model','D:\models\SmolLM2-135M-Instruct'
+.\run_torch_npu.ps1 -Script .\test_dpu_cache.py
+$env:TORCH_INTEL_NPU_DPU_CACHE = "$PWD\.resident-cache"
+.\run_torch_npu.ps1 -Script .\resident_probe.py -ScriptArguments 'D:\models\SmolLM2-135M-Instruct'
+.\run_torch_npu.ps1 -Script .\resident_probe.py -ScriptArguments 'D:\models\SmolLM2-135M-Instruct'
+~~~
+
+The probe evaluates only the final position after processing all 256 tokens. First forward fell from 14.94 s to 3.31 s in a new process with 30 hits. The logits hashes matched. Model loading is excluded. FP16 prepare_swiglu also accepts just the model now. Quantized modes still require calibration.

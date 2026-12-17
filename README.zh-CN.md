@@ -485,3 +485,5 @@ python -B tools/export_source_release.py --verify source-release-next
 引用本项目时请记录实际版本/提交并同时标注被采用的上游工作；文献列表不能替代许可证声明。
 
 [FP16 Linear 与 SmolLM2 注意力投影加速](DPU_INFERENCE.md)包含实验接口、复现命令和性能对照。
+
+[SmolLM2 驻留解码器与跨进程图缓存](DPU_INFERENCE.md#resident-256-token-decoder-and-optional-disk-cache)支持单条 256 token 预填充，30 层合计上传和回读各一次。

@@ -192,11 +192,18 @@ class FrozenSmolLayer(torch.nn.Module):
         value=(value+delta).half();trace['output']=value
         return value,trace
 
-    def graph(self,shape,*,segment=None,block_index=0,stage=None,kv_cache=None,fused_norm=False):
+    def graph(self,shape,*,segment=None,block_index=0,stage=None,kv_cache=None,fused_norm=False,extended=False):
         if segment not in (None,'attention','ffn','layer') or block_index!=0:raise ValueError('Single frozen SmolLM layer only')
         if kv_cache not in (None,'prefill','decode') or (kv_cache is not None and (segment not in ('attention','layer') or stage is not None)):
             raise ValueError('KV graph requires the attention segment without a diagnostic stage')
-        batch,length,d=self._shape(shape);b=batch;rows=b*length;decodes=[];trace={}
+        if extended:
+            if (self.mode!='fp16' or segment is not None or stage is not None or kv_cache is not None
+                or fused_norm or tuple(shape)!=(1,256,576)):
+                raise ValueError('Extended graph requires a standalone 256-token FP16 layer')
+            batch,length,d=shape
+        else:
+            batch,length,d=self._shape(shape)
+        b=batch;rows=b*length;decodes=[];trace={}
         if segment=='layer' and (not fused_norm or stage is not None):raise ValueError('Whole-layer graph requires fused normalization')
         if kv_cache=='decode' and length!=1:raise ValueError('Decode graph requires one token')
         inp=s.input('x',shape=shape,dtype='f16')
@@ -273,6 +280,11 @@ class FrozenSmolLayer(torch.nn.Module):
             cos=reshape(slice_(positional,1,0,64),(1,1,1,64))
             sin=reshape(slice_(positional,1,64,128),(1,1,1,64))
             table_mask=reshape(slice_(positional,1,128,192),(1,1,1,64))
+        elif extended:
+            freq=1./(100000**(torch.arange(0,64,2).float()/64))
+            angles=torch.outer(torch.arange(length).float(),freq).repeat(1,2)
+            cos=s.constant(angles.cos().half().numpy()[None,None])
+            sin=s.constant(angles.sin().half().numpy()[None,None])
         else:
             cos=s.constant(np.frombuffer(self._cos,dtype=np.float16).reshape(64,64)[:length][None,None])
             sin=s.constant(np.frombuffer(self._sin,dtype=np.float16).reshape(64,64)[:length][None,None])

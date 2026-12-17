@@ -1,13 +1,13 @@
 """Explicit, frozen FP16 DPU projections for Lunar Lake inference."""
 from contextvars import ContextVar
 from copy import copy
-import hashlib
+from torch_npu_dpu_cache import recipe
 
 import torch
 from torch import nn
 import npunlock as s
 import torch_intel_npu as n
-from torch_npu_lowbit import dpu_modes
+
 
 
 class DpuLinear(nn.Module):
@@ -43,18 +43,7 @@ class DpuLinear(nn.Module):
         graph = s.Graph([x],[y],name="frozen_linear")
         ir = s.serialize_ir(graph)
         xml = ir.xml.encode() if isinstance(ir.xml,str) else ir.xml
-        key = ("dpu_linear",hashlib.sha256(xml+ir.weights).digest())
-
-        def compile_graph():
-            flags = '--config EXECUTION_MODE_HINT="ACCURACY" PERFORMANCE_HINT="LATENCY" NPU_TILES="6"'
-            c = n._native.compile_ir(xml,ir.weights,build_flags=flags,timeout_ms=30000)
-            if (c.device_id,tuple(c.compiler_version)) != (0x643e,(8,3)):
-                raise RuntimeError("Unexpected device/compiler")
-            modes = {(v["amode"],v["wmode"]) for v in dpu_modes(c.graph_blob) if not v["elementwise"]}
-            if modes != {(0,0)}:
-                raise RuntimeError(f"Expected FP16 DPU, got {modes}")
-            return s.load_native(c.graph_blob,graph=graph,libraries=n._native)
-        return key,compile_graph
+        return recipe("dpu_linear",graph,xml,ir.weights,"fp16")
 
     def forward(self,x):
         if self.training or (torch.is_grad_enabled() and x.requires_grad):

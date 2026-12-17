@@ -1,12 +1,12 @@
 """Frozen Llama SwiGLU adapter for Lunar Lake. CPU boundary or resident device input."""
-import hashlib
+from torch_npu_dpu_cache import recipe
 import xml.etree.ElementTree as ET
 
 import numpy as np
 import torch
 import npunlock as s
 import torch_intel_npu as n
-from torch_npu_lowbit import dpu_modes
+
 
 
 def constant(x):
@@ -20,7 +20,7 @@ def quant(t, low, high, a, b):
 
 class DpuSwiGLU(torch.nn.Module):
     """Snapshot three bias-free CPU linear weights. Calibration is independent of evaluation."""
-    def __init__(self, mlp, calibration, mode="fp16"):
+    def __init__(self, mlp, calibration=None, mode="fp16"):
         super().__init__()
         if mode not in ("u8", "fp16", "w8a8"):
             raise ValueError(mode)
@@ -34,16 +34,16 @@ class DpuSwiGLU(torch.nn.Module):
             raise ValueError("Only SiLU gating is supported")
         if any(l.weight.dtype != torch.float32 for l in layers):
             raise ValueError("Prepare from FP32 weights")
-        if calibration.ndim < 2 or calibration.shape[-1] != self.width or not calibration.numel() or not torch.isfinite(calibration).all():
+        if mode != "fp16" and (calibration is None or calibration.ndim < 2 or calibration.shape[-1] != self.width or not calibration.numel() or not torch.isfinite(calibration).all()):
             raise ValueError("Expected finite nonempty calibration activations")
         if layers[1].weight.shape != layers[0].weight.shape or layers[2].weight.shape != (self.width, self.hidden):
             raise ValueError("Inconsistent SwiGLU shapes")
         with torch.no_grad():
-            x = calibration.float()
-            h = torch.nn.functional.silu(layers[0](x)) * layers[1](x)
             self.weights = [l.weight.detach().float().clone() for l in layers]
             self.balance = torch.ones(self.width)
             if mode != "fp16":
+                x = calibration.float()
+                h = torch.nn.functional.silu(layers[0](x)) * layers[1](x)
                 gate, up, down = self.weights
                 axes = tuple(range(x.ndim-1))
                 if mode == "u8":
@@ -56,8 +56,8 @@ class DpuSwiGLU(torch.nn.Module):
                 up.div_(scale[:,None])
                 down.mul_(scale)
                 h = h/scale
-            self.sx = max(x.abs().max().item()/127, 1e-6)
-            self.sh = max(h.abs().max().item()/127, 1e-6)
+                self.sx = max(x.abs().max().item()/127, 1e-6)
+                self.sh = max(h.abs().max().item()/127, 1e-6)
         self.recipes = {}
         self.eval()
 
@@ -99,18 +99,7 @@ class DpuSwiGLU(torch.nn.Module):
             if layer.attrib["type"]=="Swish":
                 layer.set("version","opset4")
         xml = ET.tostring(root)
-        key = ("dpu_swiglu",hashlib.sha256(xml+ir.weights).digest())
-
-        def compile_graph():
-            flags = '--config EXECUTION_MODE_HINT="ACCURACY" PERFORMANCE_HINT="LATENCY" NPU_TILES="6"'
-            c = n._native.compile_ir(xml,ir.weights,build_flags=flags,timeout_ms=30000)
-            if (c.device_id,tuple(c.compiler_version)) != (0x643e,(8,3)):
-                raise RuntimeError("Unexpected DPU profile")
-            pairs = {(v["amode"],v["wmode"]) for v in dpu_modes(c.graph_blob) if not v["elementwise"]}
-            if not pairs or not pairs <= ({(0,0)} if self.mode=="fp16" else {(1,1),(2,1),(2,2),(1,2)}):
-                raise RuntimeError(f"Unexpected DPU operand modes {pairs}")
-            return s.load_native(c.graph_blob,graph=graph,libraries=n._native)
-        return key,compile_graph
+        return recipe("dpu_swiglu",graph,xml,ir.weights,self.mode)
 
     def forward(self, x):
         if self.training or (torch.is_grad_enabled() and x.requires_grad):
@@ -138,11 +127,15 @@ class DpuSwiGLU(torch.nn.Module):
 
 
 @torch.no_grad()
-def prepare_swiglu(model, calibration_ids, mode="fp16"):
+def prepare_swiglu(model, calibration_ids=None, mode="fp16"):
     """Return replacement blocks without mutating the original model."""
     if model.training:
         raise ValueError("Call model.eval() before preparing inference blocks")
     layers = model.model.layers
+    if mode == "fp16":
+        return [DpuSwiGLU(l.mlp) for l in layers]
+    if calibration_ids is None:
+        raise ValueError("Quantized inference requires calibration IDs")
     values = []
     hooks = [l.mlp.register_forward_pre_hook(lambda m,a: values.append(a[0].clone())) for l in layers]
     try:
