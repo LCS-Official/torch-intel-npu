@@ -483,3 +483,5 @@ python -B tools/export_source_release.py --verify source-release-next
 详见 [REFERENCES.md](REFERENCES.md)、[references.bib](references.bib)、[NOTICE](NOTICE)、
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [LICENSE](LICENSE)。
 引用本项目时请记录实际版本/提交并同时标注被采用的上游工作；文献列表不能替代许可证声明。
+
+[FP16 Linear 与 SmolLM2 注意力投影加速](DPU_INFERENCE.md)包含实验接口、复现命令和性能对照。

@@ -517,3 +517,5 @@ New project code is licensed under Apache-2.0, matching upstream npunlock. Third
 See [REFERENCES.md](REFERENCES.md), [references.bib](references.bib), [NOTICE](NOTICE),
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), and [LICENSE](LICENSE).
 When citing this project, record the actual version/commit and acknowledge the upstream work used. A bibliography does not replace license notices.
+
+See [Frozen FP16 Linear and SmolLM2 attention acceleration](DPU_INFERENCE.md) for the experimental adapters and benchmarks.
