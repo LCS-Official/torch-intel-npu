@@ -521,3 +521,5 @@ When citing this project, record the actual version/commit and acknowledge the u
 See [Frozen FP16 Linear and SmolLM2 attention acceleration](DPU_INFERENCE.md) for the experimental adapters and benchmarks.
 
 [Resident SmolLM2 decoder and disk cache](DPU_INFERENCE.md#resident-256-token-decoder-and-optional-disk-cache) covers 256-token prefill with one upload and one download.
+
+[Experimental Arc GPU + NPU request scheduling and KV generation benchmarks](XFIRE.md)
