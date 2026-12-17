@@ -585,8 +585,12 @@ class Conv2d(torch.autograd.Function):
                 elif ctx.needs_input_grad[0]:
                     matrix = npu._cast(npu._materialize(w), torch.float32).view(w.shape[0], -1)
                     patches = npu._matmul(g, matrix)
-                    folded = npu._fold(patches, tuple(a.shape), ctx.params)
-                    gx = npu._cast(npu._reduce(folded, 1, kind='sum'), a.dtype).view(a.shape)
+                    if npu._pointwise_conv(ctx.params):
+                        nhwc = patches.view(a.shape[0], *a.shape[2:], a.shape[1])
+                        gx = npu._cast(npu._materialize(nhwc.permute(0, 3, 1, 2)), a.dtype)
+                    else:
+                        folded = npu._fold(patches, tuple(a.shape), ctx.params)
+                        gx = npu._cast(npu._reduce(folded, 1, kind='sum'), a.dtype).view(a.shape)
                 if ctx.needs_input_grad[1] and not ctx.streaming:
                     gw = npu._matmul(g.t(), npu._cast(saved[group], torch.float32))
                     gw = npu._cast(gw, w.dtype).view(w.shape)

@@ -1683,9 +1683,23 @@ def _matrix_shape(x, y):
     return m, k, n
 
 
+# Full-K SHAVE tiles avoid materializing M*K*N products. Packing dominates
+# small matrices, so only dispatch shapes measured on Lunar Lake.
+_RECT_GEMM_SHAPES = frozenset({
+    (128, 32, 256), (256, 32, 128), (128, 128, 256), (128, 256, 128),
+    (896, 72, 8), (1024, 72, 16),
+    (128, 128, 128), (256, 256, 256),
+    (64, 144, 16), (8, 256, 216), (8, 256, 72), (16, 64, 144), (256, 216, 8),
+    (32, 128, 256), (32, 256, 128), (64, 64, 64), (128, 64, 128),
+    (256, 144, 16), (256, 16, 144), (256, 72, 8), (256, 108, 4),
+})
+_TALL_GEMM_KN = frozenset({(144, 16), (16, 144), (216, 8), (72, 8), (108, 4)})
+
+
 def _matrix_fp32(x, y, *, out=None):
-    # ponytail: only measured 128/256 squares; expand dispatch after shape-specific benchmarks.
-    if (x.shape[0], x.shape[1], y.shape[1]) in ((128, 128, 128), (256, 256, 256)):
+    m, k, n = x.shape[0], x.shape[1], y.shape[1]
+    tall = 256 < m <= 16384 and m % 256 == 0 and (k, n) in _TALL_GEMM_KN
+    if tall or (m, k, n) in _RECT_GEMM_SHAPES:
         from torch_npu_rect_gemm import matrix_fp32
         return matrix_fp32(x, y, out=out)
     return _matrix_fp32_expanded(x, y, out=out)
@@ -1926,6 +1940,11 @@ def _conv_window_tiles(x, original, params, *, output_channels=None, result_widt
         yield start, count, _gather_window(x, indices, row_width)
 
 
+def _pointwise_conv(params):
+    # Dilation has no effect on a single sampled pixel.
+    return params[:3] == ((1, 1), (1, 1), (0, 0))
+
+
 def _conv_forward(x, weight, bias, spatial, params, shape):
     matrix = _materialize(weight).view(weight.shape[0], shape[1]).t()
     if _conv_streaming(tuple(x.shape), params, shape):
@@ -1938,7 +1957,10 @@ def _conv_forward(x, weight, bias, spatial, params, shape):
                for _,_,window in _conv_window_tiles(source,tuple(x.shape),params,result_width=weight.shape[0]))
         result,columns=_stream_concat(tiles,(shape[0],weight.shape[0])),None
     else:
-        columns = _unfold(x, params, shape)
+        if _pointwise_conv(params):
+            columns = _materialize(x.permute(0, 2, 3, 1)).view(shape)
+        else:
+            columns = _unfold(x, params, shape)
         result = _matmul(columns, matrix) if bias is None else _addmm(bias, columns, matrix)
     output = _materialize(result.view(x.shape[0], *spatial, weight.shape[0]).permute(0, 3, 1, 2))
     return _cast(output, x.dtype), columns

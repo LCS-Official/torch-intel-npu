@@ -1,4 +1,4 @@
-"""Bounded full-K FP32 GEMM; default dispatch selects measured 128/256 squares."""
+"""Bounded full-K FP32 GEMM for measured square and rectangular shapes."""
 from functools import lru_cache
 import hashlib
 import json
@@ -45,7 +45,7 @@ def _tile(a, b, cache, start, column, replicas):
     import numpy as np
     positions = np.arange(m*n,dtype=np.int64).reshape(m,n)
     owners = np.arange(m,dtype=np.int64)[:,None] % replicas
-    if replicas==8:
+    if replicas==8 and partials.numel() > 32768:
         # Keep Gather's verified source bound: transpose full storage with DMA,
         # then trim to the <=32768 useful interleaved result elements.
         source = npu._slice(npu._materialize(partials.t()),0,m*n*8)
@@ -57,13 +57,15 @@ def _tile(a, b, cache, start, column, replicas):
 
 
 def matrix_fp32(x, y, *, out=None, replicas=8):
-    """M/N/K <=256, with M/N tiling and unchanged full-K compensated order."""
+    """Reuse packed RHS within this call only, retaining full-K order."""
     with npu._lock:
         npu.synchronize()
         if type(replicas) is not int or replicas not in (4,8):
             raise ValueError('GEMM requires four or eight complete replicas')
         m, k, n = npu._matrix_shape(x, y)
-        if max(m, k, n) > 256:
+        tall = (m, k, n) in npu._RECT_GEMM_SHAPES or (
+            256 < m <= 16384 and m % 256 == 0 and (k, n) in npu._TALL_GEMM_KN)
+        if max(m, k, n) > 256 and not tall:
             raise ValueError('Experimental rectangular GEMM requires M/N/K <=256')
         npu._check_out(out, (m, n), torch.float32, (x, y))
         left, right = (npu._cast(npu._materialize(v), torch.float32) for v in (x, y))
@@ -73,11 +75,18 @@ def matrix_fp32(x, y, *, out=None, replicas=8):
         blocks = [right if columns == n else npu._materialize(
             npu._slice(column_major, col*k, min(columns, n-col)*k).view(min(columns, n-col), k).t())
             for col in range(0, n, columns)]
-        tiles, cache = [], {}
+        tiles, rhs = [], {}
         for start in range(0, m, rows):
             count = min(rows, m-start)
             a = npu._slice(left, start*k, count*k).view(count, k)
+            # Only B survives a row boundary. A may be shared between columns.
+            cache = rhs.copy()
             pieces = [_tile(a, b, cache, start, column, replicas) for column, b in enumerate(blocks)]
+            rhs = {key: value for key, value in cache.items() if key[0] == 'b'}
+            if len(pieces) > 1 and n % columns == 0:
+                stacked = npu._concat(pieces, (len(pieces), count, columns), torch.float32)
+                tiles.append(npu._materialize(stacked.permute(1, 0, 2)).view(count, n))
+                continue
             tiles.append(pieces[0] if len(pieces) == 1 else npu._materialize(
                 npu._concat([npu._materialize(t.t()) for t in pieces], (n, count), torch.float32).t()))
         return npu._concat(tiles, (m, n), torch.float32, out)
