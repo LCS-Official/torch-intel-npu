@@ -5,6 +5,8 @@
   <a href="./README.zh-CN.md"><kbd>简体中文</kbd></a>
 </p>
 
+[Experimental branch · Real-ESRGAN ×2 on NPU + Arc GPU](REALESRGAN.md)
+
 Run PyTorch tensor operations, small-network training, and explicitly adapted model inference on the Intel NPU in Lunar Lake.
 Built on [npunlock](https://github.com/hsfzxjy/npunlock), this project provides an `intel_npu` device backend,
 custom SHAVE kernels, DPU graph execution for frozen models, and reuse of buffers, sessions, and compiled graphs.

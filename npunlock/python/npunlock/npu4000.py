@@ -103,8 +103,9 @@ class Elf:
                 raise ValueError("Unsupported symbol table")
             symbol_data = self.content(symbols)
             symbol_strings = self.content(self.sections[symbols["link"]])
+            relocation_data = self.content(section)
             for offset in range(0, section["size"], 24):
-                target_offset, info, addend = struct.unpack_from("<QQq", self.content(section), offset)
+                target_offset, info, addend = struct.unpack_from("<QQq", relocation_data, offset)
                 symbol_index, kind = info >> 32, info & 0xFFFFFFFF
                 name, _, _, shndx, value, size = struct.unpack("<IBBHQQ", bounded(symbol_data, symbol_index * 24, 24))
                 source_section = self.sections[shndx]["name"] if shndx < len(self.sections) else f"special:{shndx:#x}"

@@ -46,7 +46,7 @@ def _store(path, key, blob):
         Path(tmp.name).unlink(missing_ok=True)
 
 
-def recipe(kind, graph, xml, weights, mode):
+def recipe(kind, graph, xml, weights, mode, *, timeout_ms=30000):
     info = n._bootstrap_program.ir_provenance
     if info is None or tuple(info.compiler_version) != (8,3):
         raise RuntimeError("Expected NPU compiler 8.3")
@@ -76,7 +76,7 @@ def recipe(kind, graph, xml, weights, mode):
                     return program
             except (OSError,ValueError,RuntimeError):
                 _COUNTS["invalid"] += 1
-        c = n._native.compile_ir(xml,weights,build_flags=FLAGS,timeout_ms=30000)
+        c = n._native.compile_ir(xml,weights,build_flags=FLAGS,timeout_ms=timeout_ms)
         if (c.vendor_id,c.device_id,tuple(c.compiler_version)) != (0x8086,0x643e,(8,3)):
             raise RuntimeError("Unexpected DPU profile")
         program = load(c.graph_blob)
