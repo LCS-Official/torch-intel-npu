@@ -5,6 +5,8 @@
   <a href="./README.zh-CN.md"><kbd>简体中文</kbd></a>
 </p>
 
+[LiveAction SPAN x2 / Intel NPU + GPU / LC ResoX](SPAN.md)
+
 [Experimental branch · Real-ESRGAN ×2 on NPU + Arc GPU](REALESRGAN.md)
 
 Run PyTorch tensor operations, small-network training, and explicitly adapted model inference on the Intel NPU in Lunar Lake.

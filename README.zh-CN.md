@@ -5,6 +5,8 @@
   <a href="./README.zh-CN.md"><kbd><strong>简体中文</strong></kbd></a>
 </p>
 
+[LiveAction SPAN x2 / Intel NPU + GPU / LC ResoX](SPAN.md)
+
 [实验分支 · Real-ESRGAN ×2 双设备推理与复现说明](REALESRGAN.md)
 
 让 Lunar Lake 的 Intel NPU 执行 PyTorch Tensor 运算、小网络训练与显式适配的模型推理。
